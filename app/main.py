@@ -149,8 +149,8 @@ def get_faces(
     }
 
 
-@app.post("/faces/search")
-def search_faces(
+@app.post("/faces/recognize")
+def recognize_faces(
     image: UploadFile = File(),
     engine: FaceEngine = Depends(get_engine),
     conn: psycopg.Connection = Depends(get_conn),

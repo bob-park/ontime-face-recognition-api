@@ -80,7 +80,7 @@ API는 사진 속 얼굴이 각각 누구인지 알려준다. 출퇴근 기록 �
 
 `409` 응답에는 상대 `user_unique_id`를 넣지 않는다(호출자에게 남의 신원을 알려주지 않기 위해).
 
-### `POST /faces/search` — 찾기
+### `POST /faces/recognize` — 찾기
 
 요청: `image`(파일)
 

@@ -116,7 +116,7 @@ def test_search_mixed(client, fake):
     fake.faces = [face(0, 100)]
     register(client, "E1")
     fake.faces = [face(1, 300), face(0, 100)]
-    r = client.post("/faces/search", files=IMAGE)
+    r = client.post("/faces/recognize", files=IMAGE)
     assert r.status_code == 200
     faces = r.json()["faces"]
     assert [f["user_unique_id"] for f in faces] == ["E1", "unregistered face"]
@@ -126,16 +126,16 @@ def test_search_mixed(client, fake):
 
 def test_search_with_no_registrations(client, fake):
     fake.faces = [face(0, 100)]
-    f = client.post("/faces/search", files=IMAGE).json()["faces"][0]
+    f = client.post("/faces/recognize", files=IMAGE).json()["faces"][0]
     assert f["user_unique_id"] == "unregistered face" and f["similarity"] is None
 
 
 def test_search_no_faces(client, fake):
-    r = client.post("/faces/search", files=IMAGE)
+    r = client.post("/faces/recognize", files=IMAGE)
     assert r.status_code == 200 and r.json() == {"faces": []}
 
 
-ROUTES = [("/faces", {"user_unique_id": "E1"}), ("/faces/search", {})]
+ROUTES = [("/faces", {"user_unique_id": "E1"}), ("/faces/recognize", {})]
 
 
 @pytest.mark.parametrize("path,data", ROUTES)
@@ -151,7 +151,7 @@ def test_too_large_is_413(client, path, data):
 
 
 def test_missing_image_field_is_422(client):
-    assert client.post("/faces/search").status_code == 422
+    assert client.post("/faces/recognize").status_code == 422
 
 
 def test_health(client):
@@ -165,7 +165,7 @@ def test_database_down_is_503(client):
 
     app.dependency_overrides[get_conn] = broken
     assert client.get("/health").status_code == 503
-    assert client.post("/faces/search", files=IMAGE).status_code == 503
+    assert client.post("/faces/recognize", files=IMAGE).status_code == 503
 
 
 def test_register_then_search_with_real_model(engine, conn):
@@ -180,8 +180,8 @@ def test_register_then_search_with_real_model(engine, conn):
         client = TestClient(app)
         post = lambda path, name, **kw: client.post(path, files={"image": (name, image_bytes(name))}, **kw)
         assert post("/faces", "person_a_1.jpg", data={"user_unique_id": "A"}).status_code == 201
-        same = post("/faces/search", "person_a_2.jpg").json()["faces"]
-        other = post("/faces/search", "person_b_1.jpg").json()["faces"]
+        same = post("/faces/recognize", "person_a_2.jpg").json()["faces"]
+        other = post("/faces/recognize", "person_b_1.jpg").json()["faces"]
     finally:
         app.dependency_overrides.clear()
     assert [f["user_unique_id"] for f in same] == ["A"] and same[0]["similarity"] >= 0.5
