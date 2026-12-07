@@ -1,0 +1,25 @@
+[project]
+name = "ontime-face-recognition-api"
+version = "0.1.0"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "fastapi>=0.165.2",
+    "numpy>=2.5.5",
+    "onnxruntime>=1.32.0",
+    "opencv-python-headless>=5.1.0.95",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.9",
+    "python-multipart>=0.0.34",
+    "uvicorn>=0.55.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pillow>=13.0.0",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
