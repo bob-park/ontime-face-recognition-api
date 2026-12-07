@@ -30,7 +30,6 @@ class FakeStore:
     def __init__(self):
         self.objects = {}
         self.fail = None
-        self.fail_delete = None
 
     def put(self, key, data, content_type):
         if self.fail:
@@ -38,8 +37,6 @@ class FakeStore:
         self.objects[key] = (data, content_type)
 
     def delete(self, key):
-        if self.fail_delete:
-            raise self.fail_delete
         self.objects.pop(key, None)
 
     def url(self, key):
@@ -109,49 +106,10 @@ def test_register_conflict_with_other_user(client, fake):
     assert "E1" not in r.text
 
 
-def test_register_same_user_again_replaces_the_old_face(client, fake, store_fake, conn):
+def test_register_same_user_again_is_allowed(client, fake):
     fake.faces = [face(0, 100)]
-    assert register(client, "E1").status_code == 201
-    (old_key,) = store_fake.objects
-    fake.faces = [face(1, 200)]
-    r = register(client, "E1")
-    assert r.status_code == 201
-    rows = conn.execute("SELECT id, image_key, box FROM face WHERE user_unique_id = 'E1'").fetchall()
-    (new_key,) = store_fake.objects  # the old photo is gone
-    assert new_key != old_key
-    assert rows == [(r.json()["id"], new_key, {"x": 200, "y": 10, "width": 50, "height": 60})]
-
-
-def test_register_replaces_every_earlier_face_of_that_user_only(client, fake, store_fake, conn):
-    for i, key in enumerate(["E1/old1.jpg", "E1/old2.jpg", "E2/keep.jpg"]):
-        store_fake.put(key, b"x", "image/jpeg")
-        insert_face(conn, key.split("/")[0], unit(10 + i), key)
-    insert_face(conn, "E1", unit(20))  # registered before photos were stored
-    fake.faces = [face(0, 100)]
-    assert register(client, "E1").status_code == 201
-    assert conn.execute("SELECT count(*) FROM face WHERE user_unique_id = 'E1'").fetchone()[0] == 1
-    assert conn.execute("SELECT count(*) FROM face WHERE user_unique_id = 'E2'").fetchone()[0] == 1
-    assert sorted(k.split("/")[0] for k in store_fake.objects) == ["E1", "E2"]
-    assert "E2/keep.jpg" in store_fake.objects
-
-
-def test_failed_replacement_keeps_the_old_face(client, fake, store_fake, conn):
-    fake.faces = [face(0, 100)]
-    old_id = register(client, "E1").json()["id"]
-    old_objects = dict(store_fake.objects)
-    store_fake.fail = botocore.exceptions.EndpointConnectionError(endpoint_url="http://x")
-    assert register(client, "E1").status_code == 503
-    assert conn.execute("SELECT id FROM face WHERE user_unique_id = 'E1'").fetchall() == [(old_id,)]
-    assert store_fake.objects == old_objects
-
-
-def test_replacement_succeeds_even_if_old_photo_cannot_be_deleted(client, fake, store_fake, conn):
-    fake.faces = [face(0, 100)]
-    register(client, "E1")
-    store_fake.fail_delete = botocore.exceptions.EndpointConnectionError(endpoint_url="http://x")
-    r = register(client, "E1")
-    assert r.status_code == 201
-    assert conn.execute("SELECT id FROM face WHERE user_unique_id = 'E1'").fetchall() == [(r.json()["id"],)]
+    for _ in range(2):
+        assert register(client, "E1").status_code == 201
 
 
 def test_search_mixed(client, fake):
@@ -239,6 +197,13 @@ def test_register_stores_uploaded_image_and_box(client, fake, store_fake, conn):
     assert data == b"\xff\xd8\xffJPEG" and ctype == "image/jpeg"
     row = conn.execute("SELECT image_key, box FROM face WHERE id = %s", (r.json()["id"],)).fetchone()
     assert row == (key, {"x": 100, "y": 10, "width": 50, "height": 60})
+
+
+def test_register_keys_are_unique(client, fake, store_fake):
+    fake.faces = [face(0, 100)]
+    register(client, "E1")
+    register(client, "E1")
+    assert len(store_fake.objects) == 2
 
 
 def test_register_storage_down_is_503_and_leaves_no_row(client, fake, store_fake, conn):

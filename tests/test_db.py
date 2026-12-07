@@ -1,6 +1,6 @@
 import numpy as np
 
-from app.db import count_faces, delete_faces, init_schema, insert_face, list_faces, nearest
+from app.db import count_faces, init_schema, insert_face, list_faces, nearest
 from app.matching import Box
 from helpers import unit
 
@@ -58,12 +58,3 @@ def test_list_faces_newest_first_with_paging(conn):
     row = list_faces(conn, 1, 0)[0]
     assert row[1] == "E4" and row[3] == "k4" and row[2].tzinfo is not None
     assert row[4] == {"x": 4, "y": 0, "width": 1, "height": 1}
-
-
-def test_delete_faces_removes_one_user_and_returns_photo_keys(conn):
-    insert_face(conn, "E1", unit(0), "E1/a.jpg")
-    insert_face(conn, "E1", unit(1))
-    insert_face(conn, "E2", unit(2), "E2/b.jpg")
-    assert delete_faces(conn, "E1") == ["E1/a.jpg"]
-    assert [r[1] for r in list_faces(conn, 10, 0)] == ["E2"]
-    assert delete_faces(conn, "nobody") == []
