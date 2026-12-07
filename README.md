@@ -103,9 +103,10 @@ curl "localhost:8000/faces?page=0&size=20"
 }
 ```
 
-- 응답 형태는 Spring `PagedModel`과 같다. `page`는 0부터, `size`는 기본 20(1~100).
+- 응답 형태는 Spring `PagedModel`과 같다. `page`는 0부터(최대 1,000,000), `size`는 기본 20(1~100).
 - 최신 등록 순이다. 범위를 넘는 `page`는 빈 `content`를 돌려준다.
-- `box`는 저장된 사진에서 얼굴의 위치다.
+- `box`는 저장된 사진에서 얼굴의 위치다. EXIF 회전을 적용한 뒤의 좌표라서, 브라우저 `<img>`처럼
+  EXIF를 반영해 보여 주는 화면에서는 그대로 맞는다.
 - `image_url`은 1시간 동안 유효한 presigned URL이다. 호출하는 쪽에서 저장소 주소에 접속할 수 있어야 한다.
 - 사진 저장 기능이 생기기 전에 등록된 얼굴은 `box`와 `image_url`이 `null`이다.
 

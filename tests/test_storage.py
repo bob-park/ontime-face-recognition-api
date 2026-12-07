@@ -32,3 +32,16 @@ def test_put_url_delete_roundtrip(store, name):
 
 def test_url_expires_in_an_hour(store):
     assert "X-Amz-Expires=3600" in store.url("test/x.jpg")
+
+
+def test_unreachable_store_fails_fast():
+    """An unreachable store must turn into an error within seconds, not hang a request for minutes."""
+    import time
+
+    import botocore.exceptions
+
+    store = ImageStore("http://10.255.255.1:9", "faces", "key", "secret")  # blackholed address
+    started = time.monotonic()
+    with pytest.raises(botocore.exceptions.BotoCoreError):
+        store.put("test/x.jpg", b"x", "image/jpeg")
+    assert time.monotonic() - started < 8

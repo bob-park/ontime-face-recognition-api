@@ -30,8 +30,15 @@ class ImageStore:
             aws_access_key_id=access_key,
             aws_secret_access_key=secret_key,
             region_name="us-east-1",
-            # path-style: a self-hosted endpoint has no per-bucket hostnames
-            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+            config=Config(
+                signature_version="s3v4",
+                s3={"addressing_style": "path"},  # a self-hosted endpoint has no per-bucket hostnames
+                # Fail in seconds when the store is down: the defaults (60s, with retries) would
+                # hold request threads for minutes and stall face search along with registration.
+                connect_timeout=3,
+                read_timeout=10,
+                retries={"max_attempts": 1, "mode": "standard"},
+            ),
         )
 
     def check(self) -> None:
