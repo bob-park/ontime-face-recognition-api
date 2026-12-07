@@ -35,3 +35,10 @@ def test_settings_defaults(monkeypatch):
 def test_settings_from_env(monkeypatch):
     monkeypatch.setenv("MATCH_THRESHOLD", "0.5")
     assert load_settings().match_threshold == 0.5
+
+
+def test_s3_settings_from_env(monkeypatch):
+    monkeypatch.setenv("S3_ENDPOINT", "http://s3:9000")
+    monkeypatch.delenv("S3_BUCKET", raising=False)
+    s = load_settings()
+    assert s.s3_endpoint == "http://s3:9000" and s.s3_bucket == "faces"

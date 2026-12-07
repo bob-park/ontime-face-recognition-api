@@ -36,3 +36,20 @@ def conn():
     finally:
         c.rollback()
         c.close()
+
+
+@pytest.fixture(scope="session")
+def store():
+    """The real image store; skipped when it is not configured or not reachable."""
+    import botocore.exceptions
+
+    from app.config import load_settings
+    from app.storage import ImageStore, StorageNotConfigured
+
+    s = load_settings()
+    try:
+        store = ImageStore(s.s3_endpoint, s.s3_bucket, s.s3_access_key, s.s3_secret_key)
+        store.check()
+    except (StorageNotConfigured, botocore.exceptions.BotoCoreError, botocore.exceptions.ClientError) as e:
+        pytest.skip(f"image store not available: {e}")
+    return store
