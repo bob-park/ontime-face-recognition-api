@@ -1,6 +1,6 @@
 import numpy as np
 
-from app.db import init_schema, insert_face, nearest
+from app.db import count_faces, init_schema, insert_face, list_faces, nearest
 from app.matching import Box
 from helpers import unit
 
@@ -47,3 +47,14 @@ def test_insert_face_records_image_key_and_box(conn):
     fid = insert_face(conn, "E1", unit(0), "E1/abc.jpg", Box(1, 2, 3, 4))
     row = conn.execute("SELECT image_key, box FROM face WHERE id = %s", (fid,)).fetchone()
     assert row == ("E1/abc.jpg", {"x": 1, "y": 2, "width": 3, "height": 4})
+
+
+def test_list_faces_newest_first_with_paging(conn):
+    ids = [insert_face(conn, f"E{i}", unit(i), f"k{i}", Box(i, 0, 1, 1)) for i in range(5)]
+    assert count_faces(conn) == 5
+    assert [r[0] for r in list_faces(conn, 2, 0)] == [ids[4], ids[3]]
+    assert [r[0] for r in list_faces(conn, 2, 4)] == [ids[0]]
+    assert list_faces(conn, 2, 6) == []
+    row = list_faces(conn, 1, 0)[0]
+    assert row[1] == "E4" and row[3] == "k4" and row[2].tzinfo is not None
+    assert row[4] == {"x": 4, "y": 0, "width": 1, "height": 1}

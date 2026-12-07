@@ -4,11 +4,19 @@ from uuid import uuid4
 
 import botocore.exceptions
 import psycopg
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.config import MAX_UPLOAD_BYTES, Settings, load_settings
-from app.db import VectorExtensionMissing, init_schema, insert_face, nearest, open_connection
+from app.db import (
+    VectorExtensionMissing,
+    count_faces,
+    init_schema,
+    insert_face,
+    list_faces,
+    nearest,
+    open_connection,
+)
 from app.face import FaceEngine, InvalidImage
 from app.matching import Candidate, resolve_matches
 from app.storage import ImageStore, StorageNotConfigured, image_type
@@ -114,6 +122,31 @@ def register_face(
             store.delete(key)  # do not leave a photo that no row points to
             raise
     return {"id": face_id, "user_unique_id": user_unique_id, "box": face.box}
+
+
+@app.get("/faces")
+def get_faces(
+    page: int = Query(0, ge=0, le=1_000_000),
+    size: int = Query(20, ge=1, le=100),
+    store: ImageStore = Depends(get_store),
+    conn: psycopg.Connection = Depends(get_conn),
+):
+    """All registered faces, newest first, in the shape of Spring's PagedModel."""
+    total = count_faces(conn)
+    content = [
+        {
+            "id": face_id,
+            "user_unique_id": user_unique_id,
+            "created_at": created_at,
+            "box": box,
+            "image_url": store.url(image_key) if image_key else None,
+        }
+        for face_id, user_unique_id, created_at, image_key, box in list_faces(conn, size, page * size)
+    ]
+    return {
+        "content": content,
+        "page": {"size": size, "number": page, "totalElements": total, "totalPages": -(-total // size)},
+    }
 
 
 @app.post("/faces/search")

@@ -232,3 +232,39 @@ def test_rejected_registrations_store_nothing(client, fake, store_fake):
     assert register(client, "E1").status_code == 201
     assert register(client, "E2").status_code == 409
     assert len(store_fake.objects) == 1
+
+
+def test_list_faces_paged_model(client, fake, store_fake):
+    for i in range(5):
+        fake.faces = [face(i, 100 + i)]
+        register(client, f"E{i}")
+    body = client.get("/faces", params={"page": 1, "size": 2}).json()
+    assert body["page"] == {"size": 2, "number": 1, "totalElements": 5, "totalPages": 3}
+    assert [f["user_unique_id"] for f in body["content"]] == ["E2", "E1"]
+    item = body["content"][0]
+    assert set(item) == {"id", "user_unique_id", "created_at", "box", "image_url"}
+    assert item["box"] == {"x": 102, "y": 10, "width": 50, "height": 60}
+    assert item["image_url"] == store_fake.url(next(k for k in store_fake.objects if k.startswith("E2/")))
+
+
+def test_list_faces_defaults(client):
+    body = client.get("/faces").json()
+    assert body == {"content": [], "page": {"size": 20, "number": 0, "totalElements": 0, "totalPages": 0}}
+
+
+def test_list_faces_page_past_the_end(client, fake):
+    fake.faces = [face(0, 100)]
+    register(client, "E1")
+    body = client.get("/faces", params={"page": 9}).json()
+    assert body["content"] == [] and body["page"]["totalElements"] == 1 and body["page"]["totalPages"] == 1
+
+
+def test_list_faces_row_from_before_this_change(client, conn):
+    insert_face(conn, "OLD", unit(0))
+    item = client.get("/faces").json()["content"][0]
+    assert item["image_url"] is None and item["box"] is None
+
+
+@pytest.mark.parametrize("params", [{"page": -1}, {"size": 0}, {"size": 101}, {"page": "x"}, {"page": 10**20}])
+def test_list_faces_rejects_bad_paging(client, params):
+    assert client.get("/faces", params=params).status_code == 422

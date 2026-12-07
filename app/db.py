@@ -70,3 +70,15 @@ def nearest(
         params,
     ).fetchone()
     return (row[0], float(row[1])) if row else None
+
+
+def list_faces(conn: psycopg.Connection, limit: int, offset: int) -> list[tuple]:
+    """Rows of (id, user_unique_id, created_at, image_key, box), newest first."""
+    return conn.execute(
+        "SELECT id, user_unique_id, created_at, image_key, box FROM face ORDER BY id DESC LIMIT %s OFFSET %s",
+        (limit, offset),
+    ).fetchall()
+
+
+def count_faces(conn: psycopg.Connection) -> int:
+    return conn.execute("SELECT count(*) FROM face").fetchone()[0]
