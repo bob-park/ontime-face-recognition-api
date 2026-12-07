@@ -16,8 +16,16 @@ ARCFACE_TEMPLATE = np.array(
     [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]],
     np.float32,
 )
-# YuNet misses faces that fill a high-resolution photo: detect on a smaller copy.
-DETECT_MAX_SIDE = 640
+# YuNet only finds faces within a size range relative to its input, so detect twice:
+# a small copy catches faces that fill the photo, a larger one catches people further away.
+DETECT_SIDES = (640, 1920)
+
+
+def _iou(a: np.ndarray, b: np.ndarray) -> float:
+    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+    h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    inter = max(0.0, w) * max(0.0, h)
+    return inter / (a[2] * a[3] + b[2] * b[3] - inter)
 
 
 class InvalidImage(ValueError):
@@ -45,18 +53,31 @@ class FaceEngine:
         self._lock = threading.Lock()  # the detector keeps per-image input size state
 
     def analyze(self, data: bytes) -> list[DetectedFace]:
-        image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR) if data else None
+        try:
+            image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR) if data else None
+        except cv2.error:  # e.g. a header claiming more pixels than OpenCV allows
+            image = None
         if image is None:
             raise InvalidImage("cannot decode image")
-        h, w = image.shape[:2]
-        scale = min(1.0, DETECT_MAX_SIDE / max(h, w))
-        small = image if scale == 1.0 else cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         with self._lock:
-            self._detector.setInputSize((small.shape[1], small.shape[0]))
-            _, rows = self._detector.detect(small)
-            if rows is None:
-                return []
-            return [self._to_face(image, row[:14] / scale) for row in rows]
+            return [self._to_face(image, row) for row in self._detect(image)]
+
+    def _detect(self, image: np.ndarray) -> list[np.ndarray]:
+        """Rows of x, y, w, h and 5 landmark points, in original image coordinates."""
+        h, w = image.shape[:2]
+        rows: list[np.ndarray] = []
+        for side in DETECT_SIDES:
+            scale = min(1.0, side / max(h, w))
+            size = (max(1, round(w * scale)), max(1, round(h * scale)))
+            small = image if scale == 1.0 else cv2.resize(image, size, interpolation=cv2.INTER_AREA)
+            self._detector.setInputSize(size)
+            _, found = self._detector.detect(small)
+            for row in [] if found is None else found[:, :14] / scale:
+                if all(_iou(row, kept) < 0.3 for kept in rows):  # skip faces the earlier pass found
+                    rows.append(row)
+            if scale == 1.0:
+                break
+        return rows
 
     def _to_face(self, image: np.ndarray, row: np.ndarray) -> DetectedFace:
         h, w = image.shape[:2]

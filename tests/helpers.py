@@ -48,3 +48,23 @@ def unit(i: int) -> np.ndarray:
     v = np.zeros(512, np.float32)
     v[i] = 1.0
     return v
+
+
+def small_face_in_large_frame(name: str, face_scale: float) -> bytes:
+    """The portrait shrunk and pasted into a grey 4000x3000 frame, like someone standing far away."""
+    face = cv2.resize(load(name), None, fx=face_scale, fy=face_scale, interpolation=cv2.INTER_AREA)
+    canvas = np.full((3000, 4000, 3), 128, np.uint8)
+    canvas[1000:1000 + face.shape[0], 1500:1500 + face.shape[1]] = face
+    return encode_jpeg(canvas)
+
+
+def png_claiming_size(width: int, height: int) -> bytes:
+    """A well-formed PNG whose header claims a size its data does not have."""
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(b"\x00")) + chunk(b"IEND", b"")

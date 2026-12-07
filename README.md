@@ -37,6 +37,12 @@ docker run -d --name ontime-face-db -p 5432:5432 \
 DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DBNAME uv run uvicorn app.main:app
 ```
 
+태블릿 등 다른 기기에서 접속하려면 `--host 0.0.0.0`을 붙인다(기본은 이 PC에서만 접속 가능).
+
+```bash
+uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
 API 문서는 실행 후 `http://localhost:8000/docs`에서 볼 수 있다.
 
 ## API
@@ -72,6 +78,7 @@ curl -X POST localhost:8000/faces/search -F image=@entrance.jpg
 - `similarity`는 가장 비슷한 등록과의 코사인 유사도다. 등록이 한 건도 없으면 `null`.
 - 한 이미지에서 두 얼굴이 같은 사람으로 나오면 유사도가 높은 쪽만 인정한다.
 - `box`는 픽셀 단위이고 왼쪽 위가 기준이다. EXIF 회전을 적용한 뒤의 좌표다.
+- 아주 멀리 있어 얼굴이 작게 찍힌 사람은 검출되지 않을 수 있다(4000px 사진에서 얼굴 폭 약 45px 미만).
 
 ### 상태 `GET /health`
 

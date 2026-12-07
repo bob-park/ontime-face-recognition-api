@@ -141,3 +141,22 @@ def test_database_down_is_503(client):
     app.dependency_overrides[get_conn] = broken
     assert client.get("/health").status_code == 503
     assert client.post("/faces/search", files=IMAGE).status_code == 503
+
+
+def test_register_then_search_with_real_model(engine, conn):
+    """Real embeddings through pgvector and the threshold decision, at an explicit threshold."""
+    from helpers import image_bytes
+
+    app.dependency_overrides[get_engine] = lambda: engine
+    app.dependency_overrides[get_conn] = lambda: conn
+    app.dependency_overrides[get_settings] = lambda: Settings("unused", 0.5, 0.9, Path("models"))
+    try:
+        client = TestClient(app)
+        post = lambda path, name, **kw: client.post(path, files={"image": (name, image_bytes(name))}, **kw)
+        assert post("/faces", "person_a_1.jpg", data={"user_unique_id": "A"}).status_code == 201
+        same = post("/faces/search", "person_a_2.jpg").json()["faces"]
+        other = post("/faces/search", "person_b_1.jpg").json()["faces"]
+    finally:
+        app.dependency_overrides.clear()
+    assert [f["user_unique_id"] for f in same] == ["A"] and same[0]["similarity"] >= 0.5
+    assert [f["user_unique_id"] for f in other] == ["unregistered face"] and other[0]["similarity"] < 0.5
