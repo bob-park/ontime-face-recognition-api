@@ -11,8 +11,8 @@
 
 **하지 않는 것**
 
-- 인증이 없다. 내부망에서만 쓴다. **`GET /faces`는 전 임직원의 얼굴 사진 URL과 ID를 돌려주므로,
-  운영 전에 인증을 붙이거나 관리자 망으로 제한해야 한다.**
+- 인증이 없다. 내부망에서만 쓴다. **조회 API는 전 임직원의 얼굴 사진 URL과 ID를 돌려주고, 삭제 API는
+  누구나 호출할 수 있으므로, 운영 전에 인증을 붙이거나 관리자 망으로 제한해야 한다.**
 - 사진 도용(휴대폰 화면 속 얼굴을 비추는 경우)을 막지 않는다.
 
 ## 실행
@@ -110,6 +110,26 @@ curl "localhost:8000/faces?page=0&size=20"
 - `image_url`은 1시간 동안 유효한 presigned URL이다. 호출하는 쪽에서 저장소 주소에 접속할 수 있어야 한다.
 - 사진 저장 기능이 생기기 전에 등록된 얼굴은 `box`와 `image_url`이 `null`이다.
 
+### 사용자별 조회 `GET /users/{userUniqueId}/faces?page=0&size=20`
+
+```bash
+curl "localhost:8000/users/E1001/faces"
+```
+
+한 사용자의 얼굴만 돌려준다. 응답 형태와 페이징은 전체 조회와 같다. 등록이 없는
+사용자는 빈 `content`를 돌려준다(404가 아니다). `userUniqueId`에 한글이나 공백이 있으면
+URL 인코딩해서 보낸다.
+
+### 얼굴 삭제 `DELETE /users/{userUniqueId}/faces/{faceId}`
+
+```bash
+curl -X DELETE localhost:8000/users/E1001/faces/12
+```
+
+얼굴 1건과 그 사진을 지운다. `faceId`는 조회 응답의 `id`다. 성공하면 본문 없이 `204`.
+그 사용자의 얼굴이 아니거나 없는 `faceId`면 `404`. 지운 얼굴은 더 이상 인식되지 않는다.
+되돌릴 수 없다.
+
 ### 상태 `GET /health`
 
 모델이 로드됐고 DB에 연결되면 `200 {"status": "ok"}`.
@@ -119,6 +139,7 @@ curl "localhost:8000/faces?page=0&size=20"
 | 코드 | 뜻 |
 |---|---|
 | `400` | 이미지를 읽을 수 없다 (JPEG, PNG만 지원. HEIC 불가) |
+| `404` | 삭제: 그 사용자에게 해당 얼굴이 없다 |
 | `409` | 등록: 이미 다른 `user_unique_id`로 등록된 얼굴이다 |
 | `413` | 이미지가 10MB를 넘는다 |
 | `422` | 등록: 얼굴이 1개가 아니다 / `user_unique_id`가 비었거나 255자를 넘는다 / 필드 누락 |
@@ -156,15 +177,8 @@ curl "localhost:8000/faces?page=0&size=20"
 
 ## 운영
 
-**잘못 등록된 얼굴 지우기** (삭제 API는 없다)
-
-```bash
-docker compose exec db psql -U postgres faces -c "DELETE FROM face WHERE id = 12"
-docker compose exec db psql -U postgres faces -c "DELETE FROM face WHERE user_unique_id = 'E1001'"
-```
-
-행을 지워도 저장소의 사진은 남는다. `GET /faces`로 확인한 `image_url`의 경로(`faces/` 뒤)에
-해당하는 객체를 저장소에서 따로 지운다.
+**잘못 등록된 얼굴 지우기**: `GET /users/{userUniqueId}/faces`로 `id`를 확인하고
+`DELETE /users/{userUniqueId}/faces/{faceId}`로 지운다. 사진도 함께 지워진다.
 
 **DB 계정에 확장 생성 권한이 없을 때**: 앱이 시작하지 못하고 안내 메시지를 낸다.
 DB 관리자가 해당 DB에서 `CREATE EXTENSION vector`를 한 번 실행하면 된다.

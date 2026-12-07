@@ -72,13 +72,31 @@ def nearest(
     return (row[0], float(row[1])) if row else None
 
 
-def list_faces(conn: psycopg.Connection, limit: int, offset: int) -> list[tuple]:
-    """Rows of (id, user_unique_id, created_at, image_key, box), newest first."""
+FACE_COLUMNS = "id, user_unique_id, created_at, image_key, box"
+
+
+def list_faces(
+    conn: psycopg.Connection, limit: int, offset: int, user_unique_id: str | None = None
+) -> list[tuple]:
+    """Rows of (id, user_unique_id, created_at, image_key, box), newest first; optionally one user's."""
+    where, params = ("", ()) if user_unique_id is None else ("WHERE user_unique_id = %s", (user_unique_id,))
     return conn.execute(
-        "SELECT id, user_unique_id, created_at, image_key, box FROM face ORDER BY id DESC LIMIT %s OFFSET %s",
-        (limit, offset),
+        f"SELECT {FACE_COLUMNS} FROM face {where} ORDER BY id DESC LIMIT %s OFFSET %s",
+        (*params, limit, offset),
     ).fetchall()
 
 
-def count_faces(conn: psycopg.Connection) -> int:
-    return conn.execute("SELECT count(*) FROM face").fetchone()[0]
+def count_faces(conn: psycopg.Connection, user_unique_id: str | None = None) -> int:
+    where, params = ("", ()) if user_unique_id is None else ("WHERE user_unique_id = %s", (user_unique_id,))
+    return conn.execute(f"SELECT count(*) FROM face {where}", params).fetchone()[0]
+
+
+def get_face(conn: psycopg.Connection, face_id: int, user_unique_id: str) -> tuple | None:
+    """One face of the given user, as a list_faces row; None when that user has no such face."""
+    return conn.execute(
+        f"SELECT {FACE_COLUMNS} FROM face WHERE id = %s AND user_unique_id = %s", (face_id, user_unique_id)
+    ).fetchone()
+
+
+def delete_face(conn: psycopg.Connection, face_id: int) -> None:
+    conn.execute("DELETE FROM face WHERE id = %s", (face_id,))

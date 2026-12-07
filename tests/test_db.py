@@ -1,6 +1,6 @@
 import numpy as np
 
-from app.db import count_faces, init_schema, insert_face, list_faces, nearest
+from app.db import count_faces, delete_face, get_face, init_schema, insert_face, list_faces, nearest
 from app.matching import Box
 from helpers import unit
 
@@ -58,3 +58,23 @@ def test_list_faces_newest_first_with_paging(conn):
     row = list_faces(conn, 1, 0)[0]
     assert row[1] == "E4" and row[3] == "k4" and row[2].tzinfo is not None
     assert row[4] == {"x": 4, "y": 0, "width": 1, "height": 1}
+
+
+def test_list_and_count_faces_of_one_user(conn):
+    a1 = insert_face(conn, "A", unit(0), "A/1.jpg")
+    insert_face(conn, "B", unit(1), "B/1.jpg")
+    a2 = insert_face(conn, "A", unit(2), "A/2.jpg")
+    assert count_faces(conn, "A") == 2 and count_faces(conn, "nobody") == 0
+    assert [r[0] for r in list_faces(conn, 10, 0, "A")] == [a2, a1]
+    assert [r[0] for r in list_faces(conn, 1, 1, "A")] == [a1]
+    assert list_faces(conn, 10, 0, "nobody") == []
+
+
+def test_get_and_delete_face(conn):
+    a = insert_face(conn, "A", unit(0), "A/1.jpg")
+    b = insert_face(conn, "B", unit(1))
+    assert get_face(conn, a, "A")[3] == "A/1.jpg"
+    assert get_face(conn, a, "B") is None  # belongs to someone else
+    assert get_face(conn, 10**12, "A") is None
+    delete_face(conn, a)
+    assert get_face(conn, a, "A") is None and get_face(conn, b, "B") is not None
