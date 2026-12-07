@@ -196,3 +196,86 @@ CREATE TABLE IF NOT EXISTS face (
 - 통합 테스트용 얼굴 이미지 선택(재배포 가능한 라이선스일 것)
 - `pgvector/pgvector` 이미지 태그, compose 세부 설정
 - 로깅 형식, 에러 메시지 문구
+
+---
+
+# 수정 1: 얼굴 사진 저장과 전체 조회 (2026-12-07)
+
+사용자 요청으로 위 설계의 "원본 이미지 저장: 임베딩만 저장한다"를 뒤집는다.
+
+## 의도
+
+등록된 얼굴을 관리 화면 등에서 사진과 함께 확인할 수 있게 한다.
+
+## 요구 (사용자)
+
+- 사진은 rustfs에 AWS SDK로 저장한다. endpoint `http://192.168.0.29:11001`, bucket `faces`.
+  접근 키는 `.env`에만 둔다.
+- 얼굴 등록 시 사진도 저장한다.
+- 얼굴 전체 조회 REST API를 추가한다. 페이징은 Spring `PagedModel` 형식을 따르고,
+  응답에 S3 presigned URL과 얼굴 좌표를 넣는다.
+
+## 위험 (사용자에게 알렸고 그대로 진행)
+
+인증이 없으므로 내부망의 누구나 전 임직원의 얼굴 사진과 ID를 받아 볼 수 있다.
+운영 전에 인증을 붙이거나 조회 API를 관리자 망으로 제한해야 한다.
+
+## 검토한 방법
+
+| 방법 | 내용 | 결과 |
+|---|---|---|
+| **업로드된 원본 저장 (선택)** | 받은 바이트를 그대로 저장 | 단순하고, 모델을 바꿀 때 다시 임베딩할 수 있다 |
+| 얼굴만 잘라 저장 | 정렬된 얼굴 영역만 저장 | 코드가 늘고 원본을 잃는다 |
+| DB에 저장 | `bytea` 컬럼 | rustfs를 쓰라는 요구와 어긋난다 |
+
+## 설계 (작성자 제안, 사용자 승인)
+
+**저장**
+
+- AWS SDK는 `boto3`. path-style 주소, 서명 v4, region `us-east-1`.
+- 객체 키: `{user_unique_id}/{uuid4 hex}.{jpg|png|bin}`. 확장자와 Content-Type은 파일 앞부분
+  바이트로 정한다(JPEG, PNG, 그 외는 `bin` / `application/octet-stream`).
+- `face` 테이블에 `image_key text`와 `box jsonb`(둘 다 NULL 허용) 컬럼을 추가한다. 앱 시작 시
+  `ALTER TABLE face ADD COLUMN IF NOT EXISTS ...`. `box`는 등록 응답과 같은
+  `{"x", "y", "width", "height"}`이고 저장된 사진 기준 좌표다.
+- 등록 순서: 얼굴 검출 → 중복 검사 → 사진 업로드 → DB 저장. 업로드가 실패하면 등록도
+  실패한다(`503 {"detail": "image storage unavailable"}`, 행을 만들지 않는다). DB 저장이
+  실패하면 올린 사진을 지운다.
+- `POST /faces`의 응답 형태는 바꾸지 않는다.
+
+**조회 `GET /faces?page=0&size=20`**
+
+```json
+{
+  "content": [
+    {"id": 12, "user_unique_id": "E1001", "created_at": "2026-12-07T06:10:00Z",
+     "box": {"x": 210, "y": 95, "width": 180, "height": 220},
+     "image_url": "http://192.168.0.29:11001/faces/E1001/...?X-Amz-Signature=..."}
+  ],
+  "page": {"size": 20, "number": 0, "totalElements": 57, "totalPages": 3}
+}
+```
+
+- `page`는 0부터, `size`는 기본 20, 1~100. 범위를 벗어나면 `422`.
+- 정렬은 최신 등록 순(`id` 내림차순) 고정.
+- 범위를 넘는 `page`는 빈 `content`와 올바른 `page` 정보를 돌려준다.
+- `image_url`은 presigned GET URL, 유효 시간 1시간.
+- 이 수정 전에 등록된 행은 `image_url`과 `box`가 `null`이다.
+- `user_unique_id` 필터, 정렬 옵션은 넣지 않는다.
+
+**설정 (환경 변수)**
+
+| 이름 | 기본값 | 뜻 |
+|---|---|---|
+| `S3_ENDPOINT` | 없음 (필수) | rustfs 주소 |
+| `S3_BUCKET` | `faces` | 버킷 |
+| `S3_ACCESS_KEY` | 없음 (필수) | 접근 키 |
+| `S3_SECRET_KEY` | 없음 (필수) | 비밀 키 |
+
+필수 값이 없으면 앱은 어떤 값이 없는지 알리고 시작하지 않는다. 버킷은 앱이 만들지 않는다.
+
+**테스트**
+
+- API 테스트는 메모리 가짜 저장소로 돈다.
+- 저장소 테스트는 실제 rustfs에 `test/` 접두사 키로 올리고 URL로 받아 본 뒤 지운다.
+  설정이 없거나 접속할 수 없으면 건너뛴다.
