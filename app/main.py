@@ -11,6 +11,7 @@ from app.config import MAX_UPLOAD_BYTES, Settings, load_settings
 from app.db import (
     VectorExtensionMissing,
     count_faces,
+    delete_faces,
     init_schema,
     insert_face,
     list_faces,
@@ -117,10 +118,17 @@ def register_face(
         key = f"{user_unique_id}/{uuid4().hex}.{extension}"
         store.put(key, data, content_type)
         try:
+            # Registering again replaces what this user had: one face per user.
+            old_keys = delete_faces(conn, user_unique_id)
             face_id = insert_face(conn, user_unique_id, face.embedding, key, face.box)
         except Exception:
             store.delete(key)  # do not leave a photo that no row points to
             raise
+    for old_key in old_keys:  # only after the commit, so a failure above loses nothing
+        try:
+            store.delete(old_key)
+        except (botocore.exceptions.BotoCoreError, botocore.exceptions.ClientError) as e:
+            logger.warning("could not delete replaced photo %s: %s", old_key, e)
     return {"id": face_id, "user_unique_id": user_unique_id, "box": face.box}
 
 

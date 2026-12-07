@@ -63,7 +63,8 @@ curl -X POST localhost:8000/faces -F user_unique_id=E1001 -F image=@face.jpg
 ```
 
 - 이미지에 얼굴이 정확히 1개여야 한다.
-- 같은 `user_unique_id`로 여러 장 등록할 수 있다(안경, 조명 차이 대비).
+- 같은 `user_unique_id`로 다시 등록하면 그 사람의 기존 등록(얼굴과 사진)을 지우고 새 것으로 바꾼다.
+  한 사람당 얼굴은 항상 1장이다. 새 등록이 실패하면 기존 등록은 그대로 남는다.
 - 이미 다른 `user_unique_id`로 등록된 얼굴이면 거절한다.
 - 업로드된 사진을 그대로 저장소에 저장한다(`{user_unique_id}/{무작위}.jpg`). 찾기(`/faces/recognize`)에 쓴 사진은 저장하지 않는다.
 

@@ -82,3 +82,11 @@ def list_faces(conn: psycopg.Connection, limit: int, offset: int) -> list[tuple]
 
 def count_faces(conn: psycopg.Connection) -> int:
     return conn.execute("SELECT count(*) FROM face").fetchone()[0]
+
+
+def delete_faces(conn: psycopg.Connection, user_unique_id: str) -> list[str]:
+    """Delete every registration of one user; return the photo keys they pointed to."""
+    rows = conn.execute(
+        "DELETE FROM face WHERE user_unique_id = %s RETURNING image_key", (user_unique_id,)
+    ).fetchall()
+    return [key for (key,) in rows if key]
