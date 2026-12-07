@@ -126,8 +126,18 @@ def register_face(
     return {"id": face_id, "user_unique_id": user_unique_id, "box": face.box}
 
 
-def face_page(conn: psycopg.Connection, store: ImageStore, page: int, size: int, user_unique_id: str | None = None):
-    """Faces, newest first, in the shape of Spring's PagedModel."""
+@app.get("/faces")
+def get_faces(
+    user_unique_id: str | None = Query(None, alias="userUniqueId"),
+    page: int = Query(0, ge=0, le=1_000_000),
+    size: int = Query(20, ge=1, le=100),
+    store: ImageStore = Depends(get_store),
+    conn: psycopg.Connection = Depends(get_conn),
+):
+    """Registered faces, newest first, in the shape of Spring's PagedModel.
+
+    With userUniqueId, only that user's faces; an unknown user has an empty page.
+    """
     total = count_faces(conn, user_unique_id)
     content = [
         {
@@ -145,43 +155,14 @@ def face_page(conn: psycopg.Connection, store: ImageStore, page: int, size: int,
     }
 
 
-PageParam = Query(0, ge=0, le=1_000_000)
-SizeParam = Query(20, ge=1, le=100)
-
-
-@app.get("/faces")
-def get_faces(
-    page: int = PageParam,
-    size: int = SizeParam,
-    store: ImageStore = Depends(get_store),
-    conn: psycopg.Connection = Depends(get_conn),
-):
-    """All registered faces."""
-    return face_page(conn, store, page, size)
-
-
-# `:path` lets a user_unique_id that contains "/" be used in the URL as it is.
-@app.get("/users/{user_unique_id:path}/faces")
-def get_user_faces(
-    user_unique_id: str,
-    page: int = PageParam,
-    size: int = SizeParam,
-    store: ImageStore = Depends(get_store),
-    conn: psycopg.Connection = Depends(get_conn),
-):
-    """The faces registered for one user. An unknown user has an empty page."""
-    return face_page(conn, store, page, size, user_unique_id)
-
-
-@app.delete("/users/{user_unique_id:path}/faces/{face_id}", status_code=204)
-def delete_user_face(
-    user_unique_id: str,
+@app.delete("/faces/{face_id}", status_code=204)
+def delete_one_face(
     face_id: int = Path(ge=1, le=2**63 - 1),
     store: ImageStore = Depends(get_store),
     conn: psycopg.Connection = Depends(get_conn),
 ):
     """Delete one registered face and its photo."""
-    row = get_face(conn, face_id, user_unique_id)
+    row = get_face(conn, face_id)
     if row is None:
         raise HTTPException(404, "face not found")
     image_key = row[3]

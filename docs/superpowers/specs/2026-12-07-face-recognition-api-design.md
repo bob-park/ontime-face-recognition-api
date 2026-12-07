@@ -285,12 +285,11 @@ CREATE TABLE IF NOT EXISTS face (
 # 수정 2: 사용자별 조회와 개별 삭제 (2026-12-07)
 
 사용자 요청. 위 설계의 "등록 삭제·조회 API: 넣지 않는다"를 뒤집는다. 인증은 여전히 없다.
+경로는 사용자가 정했다(처음에는 `/users/{userUniqueId}/faces`였다가 아래로 바꿨다).
 
-- `GET /users/{userUniqueId}/faces?page=&size=` (경로는 사용자 지정): 한 사용자의 얼굴.
-  응답 형태·페이징·정렬은 `GET /faces`와 같다(작성자 결정). 등록이 없는 사용자는 빈
-  페이지, `200`(작성자 결정).
-- `DELETE /users/{userUniqueId}/faces/{faceId}` (경로는 작성자 결정): 얼굴 1건과 사진 삭제.
-  성공 `204`, 그 사용자에게 없는 `faceId`는 `404 {"detail": "face not found"}`.
+- `GET /faces?userUniqueId=...&page=&size=`: `userUniqueId`를 주면 그 사용자의 얼굴만.
+  응답 형태·페이징·정렬은 그대로다. 등록이 없는 사용자는 빈 페이지, `200`(작성자 결정).
+- `DELETE /faces/{faceId}`: 얼굴 1건과 사진 삭제. 성공 `204`, 없는 `faceId`는
+  `404 {"detail": "face not found"}`.
 - 삭제 순서는 사진 먼저, 그다음 행이다. 사진 삭제가 실패하면 `503`이고 아무것도 바뀌지
   않아 다시 시도할 수 있다.
-- `userUniqueId`에 `/`가 있어도 경로에 그대로 쓸 수 있다.

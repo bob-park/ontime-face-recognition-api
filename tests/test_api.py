@@ -281,73 +281,76 @@ def register_many(client, fake, users):
     return ids
 
 
+def user_faces(client, uid, **params):
+    return client.get("/faces", params={"userUniqueId": uid, **params}).json()
+
+
 def test_list_faces_of_one_user(client, fake, store_fake):
     ids = register_many(client, fake, ["A", "B", "A", "A"])
-    body = client.get("/users/A/faces", params={"size": 2}).json()
+    body = user_faces(client, "A", size=2)
     assert body["page"] == {"size": 2, "number": 0, "totalElements": 3, "totalPages": 2}
     assert [f["id"] for f in body["content"]] == [ids[3], ids[2]]
     item = body["content"][0]
     assert set(item) == {"id", "user_unique_id", "created_at", "box", "image_url"}
     assert item["user_unique_id"] == "A" and item["image_url"].startswith("http://fake-store/A/")
-    assert [f["id"] for f in client.get("/users/A/faces", params={"size": 2, "page": 1}).json()["content"]] == [ids[0]]
+    assert [f["id"] for f in user_faces(client, "A", size=2, page=1)["content"]] == [ids[0]]
+    assert client.get("/faces").json()["page"]["totalElements"] == 4  # no filter: everyone
 
 
-def test_list_faces_of_unknown_user_is_empty(client):
-    body = client.get("/users/nobody/faces").json()
-    assert body == {"content": [], "page": {"size": 20, "number": 0, "totalElements": 0, "totalPages": 0}}
+def test_list_faces_of_unknown_user_is_empty(client, fake):
+    register_many(client, fake, ["A"])
+    assert user_faces(client, "nobody") == {
+        "content": [], "page": {"size": 20, "number": 0, "totalElements": 0, "totalPages": 0}}
 
 
 @pytest.mark.parametrize("uid", ["한글 사번", "dept/E1", "a b"])
 def test_list_faces_of_user_with_unusual_id(client, fake, uid):
     register_many(client, fake, [uid, "other"])
-    body = client.get(f"/users/{uid}/faces").json()
-    assert [f["user_unique_id"] for f in body["content"]] == [uid]
+    assert [f["user_unique_id"] for f in user_faces(client, uid)["content"]] == [uid]
 
 
-def test_user_faces_rejects_bad_paging(client):
-    assert client.get("/users/A/faces", params={"size": 0}).status_code == 422
+def test_old_user_routes_are_gone(client):
+    assert client.get("/users/A/faces").status_code == 404
+    assert client.delete("/users/A/faces/1").status_code == 404
 
 
 def test_delete_one_face(client, fake, store_fake, conn):
     ids = register_many(client, fake, ["A", "A", "B"])
-    r = client.delete(f"/users/A/faces/{ids[0]}")
+    r = client.delete(f"/faces/{ids[0]}")
     assert r.status_code == 204 and r.content == b""
-    assert [f["id"] for f in client.get("/users/A/faces").json()["content"]] == [ids[1]]
+    assert [f["id"] for f in user_faces(client, "A")["content"]] == [ids[1]]
     assert client.get("/faces").json()["page"]["totalElements"] == 2
     assert sorted(k.split("/")[0] for k in store_fake.objects) == ["A", "B"]  # its photo is gone too
     fake.faces = [face(0, 100)]  # the deleted face is no longer recognised
     assert client.post("/faces/recognize", files=IMAGE).json()["faces"][0]["user_unique_id"] == "unregistered face"
 
 
-def test_delete_face_of_another_user_is_404(client, fake, store_fake):
-    ids = register_many(client, fake, ["A", "B"])
-    r = client.delete(f"/users/B/faces/{ids[0]}")
+def test_delete_missing_face_is_404(client):
+    r = client.delete("/faces/999999999")
     assert r.status_code == 404 and r.json()["detail"] == "face not found"
-    assert len(store_fake.objects) == 2 and client.get("/faces").json()["page"]["totalElements"] == 2
 
 
-@pytest.mark.parametrize("face_id", ["999999999", "0", "-1", "abc", str(10**30)])
-def test_delete_missing_or_invalid_face(client, face_id):
-    assert client.delete(f"/users/A/faces/{face_id}").status_code in (404, 422)
-    assert client.delete("/users/A/faces/999999999").status_code == 404
+@pytest.mark.parametrize("face_id", ["0", "-1", "abc", str(10**30)])
+def test_delete_invalid_face_id_is_422(client, face_id):
+    assert client.delete(f"/faces/{face_id}").status_code == 422
 
 
 def test_delete_twice_is_404(client, fake):
     (fid,) = register_many(client, fake, ["A"])
-    assert client.delete(f"/users/A/faces/{fid}").status_code == 204
-    assert client.delete(f"/users/A/faces/{fid}").status_code == 404
+    assert client.delete(f"/faces/{fid}").status_code == 204
+    assert client.delete(f"/faces/{fid}").status_code == 404
 
 
 def test_delete_face_registered_without_photo(client, conn):
     fid = insert_face(conn, "OLD", unit(0))
-    assert client.delete(f"/users/OLD/faces/{fid}").status_code == 204
+    assert client.delete(f"/faces/{fid}").status_code == 204
 
 
 def test_delete_keeps_the_face_when_storage_is_down(client, fake, store_fake):
     (fid,) = register_many(client, fake, ["A"])
     store_fake.fail_delete = botocore.exceptions.EndpointConnectionError(endpoint_url="http://x")
-    assert client.delete(f"/users/A/faces/{fid}").status_code == 503
-    assert client.get("/users/A/faces").json()["page"]["totalElements"] == 1  # can be retried
+    assert client.delete(f"/faces/{fid}").status_code == 503
+    assert user_faces(client, "A")["page"]["totalElements"] == 1  # can be retried
     store_fake.fail_delete = None
-    assert client.delete(f"/users/A/faces/{fid}").status_code == 204
+    assert client.delete(f"/faces/{fid}").status_code == 204
     assert store_fake.objects == {}

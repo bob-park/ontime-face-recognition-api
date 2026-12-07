@@ -73,8 +73,7 @@ def test_list_and_count_faces_of_one_user(conn):
 def test_get_and_delete_face(conn):
     a = insert_face(conn, "A", unit(0), "A/1.jpg")
     b = insert_face(conn, "B", unit(1))
-    assert get_face(conn, a, "A")[3] == "A/1.jpg"
-    assert get_face(conn, a, "B") is None  # belongs to someone else
-    assert get_face(conn, 10**12, "A") is None
+    assert get_face(conn, a)[1:4:2] == ("A", "A/1.jpg")
+    assert get_face(conn, 10**12) is None
     delete_face(conn, a)
-    assert get_face(conn, a, "A") is None and get_face(conn, b, "B") is not None
+    assert get_face(conn, a) is None and get_face(conn, b) is not None

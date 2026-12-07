@@ -91,11 +91,9 @@ def count_faces(conn: psycopg.Connection, user_unique_id: str | None = None) -> 
     return conn.execute(f"SELECT count(*) FROM face {where}", params).fetchone()[0]
 
 
-def get_face(conn: psycopg.Connection, face_id: int, user_unique_id: str) -> tuple | None:
-    """One face of the given user, as a list_faces row; None when that user has no such face."""
-    return conn.execute(
-        f"SELECT {FACE_COLUMNS} FROM face WHERE id = %s AND user_unique_id = %s", (face_id, user_unique_id)
-    ).fetchone()
+def get_face(conn: psycopg.Connection, face_id: int) -> tuple | None:
+    """One face as a list_faces row; None when there is no such face."""
+    return conn.execute(f"SELECT {FACE_COLUMNS} FROM face WHERE id = %s", (face_id,)).fetchone()
 
 
 def delete_face(conn: psycopg.Connection, face_id: int) -> None:
