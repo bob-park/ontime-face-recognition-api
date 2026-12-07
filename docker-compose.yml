@@ -1,39 +1,16 @@
+name: face-recognition
+
 services:
   api:
-    image: ${IMAGE:-ontime-face-recognition-api}:${TAG:-latest}
+    image: ghcr.io/bob-park/ontime-face-recognition-api:${VERSION}
     build:
       context: .
-      # Read by `docker buildx bake` only; `docker compose build` builds for this machine.
       x-bake:
         platforms:
           - linux/amd64
           - linux/arm64
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      # Inside compose the database is the `db` service, not localhost.
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/faces
+      tags:
+        - ghcr.io/bob-park/ontime-face-recognition-api:${VERSION}
+        - ghcr.io/bob-park/ontime-face-recognition-api:latest
     ports:
       - "8000:8000"
-    depends_on:
-      db:
-        condition: service_healthy
-
-  db:
-    image: pgvector/pgvector:pg17
-    environment:
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: faces
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d faces"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-volumes:
-  pgdata:

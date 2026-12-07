@@ -20,12 +20,11 @@
 ```bash
 mise install                                   # Python 3.14, uv
 uv sync
-docker compose up -d                           # pgvector가 포함된 Postgres
 uv run python scripts/download_models.py       # 모델 2개 (약 260MB)
 uv run uvicorn app.main:app
 ```
 
-`docker compose`가 없으면 같은 DB를 이렇게 띄운다.
+DB는 pgvector가 포함된 Postgres가 필요하다. 없으면 이렇게 띄운다.
 
 ```bash
 docker run -d --name ontime-face-db -p 5432:5432 \
@@ -55,27 +54,25 @@ API 문서는 실행 후 `http://localhost:8000/docs`에서 볼 수 있다.
 `Dockerfile`은 세 단계다: `deps`(의존성 설치) → `models`(모델 내려받기) → `runtime`(실행에 필요한
 것만). 모델이 이미지에 들어가므로 이미지는 약 400MB이고, 빌드할 때 인터넷이 필요하다.
 
-**이 PC에서 실행** (API와 pgvector DB를 함께 띄운다)
+**amd64 + arm64 이미지 빌드와 푸시**
+
+`docker buildx bake`가 `docker-compose.yml`을 읽어 두 아키텍처로 빌드하고
+`ghcr.io/bob-park/ontime-face-recognition-api`에 `VERSION` 태그와 `latest` 태그로 올린다.
+`VERSION`은 `pyproject.toml`의 `version`에서 가져온다.
 
 ```bash
-docker compose up --build
+VERSION=$(uv version --short) docker buildx bake -f docker-compose.yml --push --provenance=false
 ```
 
-API는 compose 안의 `db` 서비스에 접속한다. 사진 저장소 설정(`S3_*`)은 `.env`에서 읽는다.
-
-**amd64 + arm64 이미지 빌드** (`docker buildx bake`가 `docker-compose.yml`을 읽는다)
-
-```bash
-IMAGE=registry.example.com/ontime-face-recognition-api TAG=1.0.0 docker buildx bake api --push
-```
-
-두 아키텍처 이미지는 로컬 Docker에 함께 담을 수 없어서 `--push`로 레지스트리에 올린다.
-올리지 않고 빌드만 확인하려면 `docker buildx bake api`를 쓴다.
+- 먼저 `docker login ghcr.io`로 로그인해야 한다.
+- 버전을 올리려면 `uv version --bump patch`(또는 `minor`, `major`)로 `pyproject.toml`을 고친 뒤 빌드한다.
+- `--provenance=false`는 이미지에 빌드 증명 정보를 붙이지 않게 한다. 붙이면 레지스트리에
+  `unknown/unknown` 항목이 함께 보인다.
 
 **이미지만 따로 실행**
 
 ```bash
-docker run --env-file .env -p 8000:8000 ontime-face-recognition-api
+docker run --env-file .env -p 8000:8000 ghcr.io/bob-park/ontime-face-recognition-api:latest
 ```
 
 컨테이너 안에서 `localhost`는 컨테이너 자신이다. `DATABASE_URL`이 호스트의 DB를 가리키면
