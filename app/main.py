@@ -123,7 +123,7 @@ def register_face(
         except Exception:
             store.delete(key)  # do not leave a photo that no row points to
             raise
-    return {"id": face_id, "user_unique_id": user_unique_id, "box": face.box}
+    return {"id": face_id, "userUniqueId": user_unique_id, "box": face.box}
 
 
 @app.get("/faces")
@@ -142,10 +142,10 @@ def get_faces(
     content = [
         {
             "id": face_id,
-            "user_unique_id": uid,
-            "created_at": created_at,
+            "userUniqueId": uid,
+            "createdAt": created_at,
             "box": box,
-            "image_url": store.url(image_key) if image_key else None,
+            "imageUrl": store.url(image_key) if image_key else None,
         }
         for face_id, uid, created_at, image_key, box in list_faces(conn, size, page * size, user_unique_id)
     ]

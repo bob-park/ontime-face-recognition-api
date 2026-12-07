@@ -34,7 +34,7 @@ def resolve_matches(candidates: list[Candidate], threshold: float) -> list[dict]
                 best[c.user_unique_id] = c
     return [
         {
-            "user_unique_id": c.user_unique_id if best.get(c.user_unique_id) is c else UNREGISTERED,
+            "userUniqueId": c.user_unique_id if best.get(c.user_unique_id) is c else UNREGISTERED,
             "similarity": c.similarity,
             "box": asdict(c.box),
         }

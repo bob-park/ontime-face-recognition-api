@@ -293,3 +293,13 @@ CREATE TABLE IF NOT EXISTS face (
   `404 {"detail": "face not found"}`.
 - 삭제 순서는 사진 먼저, 그다음 행이다. 사진 삭제가 실패하면 `503`이고 아무것도 바뀌지
   않아 다시 시도할 수 있다.
+
+---
+
+# 수정 3: 응답 필드는 camelCase (2026-12-07)
+
+사용자 요청. 모든 응답의 필드 이름을 camelCase로 바꾼다: `user_unique_id` → `userUniqueId`,
+`created_at` → `createdAt`, `image_url` → `imageUrl`. 위 문서의 응답 예시는 바꾸기 전
+이름으로 적혀 있다. 나머지 필드(`id`, `box`, `similarity`, `faces`, `content`, `page`,
+`detail`, `status`)는 원래 한 단어이거나 camelCase라 그대로다. 요청의 폼 필드
+`user_unique_id`는 바꾸지 않았다(요청은 응답만이었다).

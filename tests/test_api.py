@@ -79,7 +79,7 @@ def test_register_returns_201(client, fake):
     r = register(client, "E1")
     assert r.status_code == 201
     body = r.json()
-    assert body["user_unique_id"] == "E1" and isinstance(body["id"], int)
+    assert body["userUniqueId"] == "E1" and isinstance(body["id"], int)
     assert body["box"] == {"x": 100, "y": 10, "width": 50, "height": 60}
 
 
@@ -93,7 +93,7 @@ def test_register_rejects_wrong_face_count(client, fake, n):
 
 def test_register_strips_and_validates_id(client, fake):
     fake.faces = [face(0, 100)]
-    assert register(client, "  E1  ").json()["user_unique_id"] == "E1"
+    assert register(client, "  E1  ").json()["userUniqueId"] == "E1"
     assert register(client, "   ").status_code == 422
     assert register(client, "x" * 256).status_code == 422
     fake.faces = [face(1, 100)]  # a different face, so it does not conflict with E1
@@ -122,7 +122,7 @@ def test_search_mixed(client, fake):
     r = client.post("/faces/recognize", files=IMAGE)
     assert r.status_code == 200
     faces = r.json()["faces"]
-    assert [f["user_unique_id"] for f in faces] == ["E1", "unregistered face"]
+    assert [f["userUniqueId"] for f in faces] == ["E1", "unregistered face"]
     assert faces[0]["box"]["x"] == 100 and abs(faces[0]["similarity"] - 1.0) < 1e-6
     assert abs(faces[1]["similarity"]) < 1e-6
 
@@ -130,7 +130,7 @@ def test_search_mixed(client, fake):
 def test_search_with_no_registrations(client, fake):
     fake.faces = [face(0, 100)]
     f = client.post("/faces/recognize", files=IMAGE).json()["faces"][0]
-    assert f["user_unique_id"] == "unregistered face" and f["similarity"] is None
+    assert f["userUniqueId"] == "unregistered face" and f["similarity"] is None
 
 
 def test_search_no_faces(client, fake):
@@ -187,8 +187,8 @@ def test_register_then_search_with_real_model(engine, conn):
         other = post("/faces/recognize", "person_b_1.jpg").json()["faces"]
     finally:
         app.dependency_overrides.clear()
-    assert [f["user_unique_id"] for f in same] == ["A"] and same[0]["similarity"] >= 0.5
-    assert [f["user_unique_id"] for f in other] == ["unregistered face"] and other[0]["similarity"] < 0.5
+    assert [f["userUniqueId"] for f in same] == ["A"] and same[0]["similarity"] >= 0.5
+    assert [f["userUniqueId"] for f in other] == ["unregistered face"] and other[0]["similarity"] < 0.5
 
 
 def test_register_stores_uploaded_image_and_box(client, fake, store_fake, conn):
@@ -243,11 +243,11 @@ def test_list_faces_paged_model(client, fake, store_fake):
         register(client, f"E{i}")
     body = client.get("/faces", params={"page": 1, "size": 2}).json()
     assert body["page"] == {"size": 2, "number": 1, "totalElements": 5, "totalPages": 3}
-    assert [f["user_unique_id"] for f in body["content"]] == ["E2", "E1"]
+    assert [f["userUniqueId"] for f in body["content"]] == ["E2", "E1"]
     item = body["content"][0]
-    assert set(item) == {"id", "user_unique_id", "created_at", "box", "image_url"}
+    assert set(item) == {"id", "userUniqueId", "createdAt", "box", "imageUrl"}
     assert item["box"] == {"x": 102, "y": 10, "width": 50, "height": 60}
-    assert item["image_url"] == store_fake.url(next(k for k in store_fake.objects if k.startswith("E2/")))
+    assert item["imageUrl"] == store_fake.url(next(k for k in store_fake.objects if k.startswith("E2/")))
 
 
 def test_list_faces_defaults(client):
@@ -265,7 +265,7 @@ def test_list_faces_page_past_the_end(client, fake):
 def test_list_faces_row_from_before_this_change(client, conn):
     insert_face(conn, "OLD", unit(0))
     item = client.get("/faces").json()["content"][0]
-    assert item["image_url"] is None and item["box"] is None
+    assert item["imageUrl"] is None and item["box"] is None
 
 
 @pytest.mark.parametrize("params", [{"page": -1}, {"size": 0}, {"size": 101}, {"page": "x"}, {"page": 10**20}])
@@ -291,8 +291,8 @@ def test_list_faces_of_one_user(client, fake, store_fake):
     assert body["page"] == {"size": 2, "number": 0, "totalElements": 3, "totalPages": 2}
     assert [f["id"] for f in body["content"]] == [ids[3], ids[2]]
     item = body["content"][0]
-    assert set(item) == {"id", "user_unique_id", "created_at", "box", "image_url"}
-    assert item["user_unique_id"] == "A" and item["image_url"].startswith("http://fake-store/A/")
+    assert set(item) == {"id", "userUniqueId", "createdAt", "box", "imageUrl"}
+    assert item["userUniqueId"] == "A" and item["imageUrl"].startswith("http://fake-store/A/")
     assert [f["id"] for f in user_faces(client, "A", size=2, page=1)["content"]] == [ids[0]]
     assert client.get("/faces").json()["page"]["totalElements"] == 4  # no filter: everyone
 
@@ -306,7 +306,7 @@ def test_list_faces_of_unknown_user_is_empty(client, fake):
 @pytest.mark.parametrize("uid", ["한글 사번", "dept/E1", "a b"])
 def test_list_faces_of_user_with_unusual_id(client, fake, uid):
     register_many(client, fake, [uid, "other"])
-    assert [f["user_unique_id"] for f in user_faces(client, uid)["content"]] == [uid]
+    assert [f["userUniqueId"] for f in user_faces(client, uid)["content"]] == [uid]
 
 
 def test_old_user_routes_are_gone(client):
@@ -322,7 +322,7 @@ def test_delete_one_face(client, fake, store_fake, conn):
     assert client.get("/faces").json()["page"]["totalElements"] == 2
     assert sorted(k.split("/")[0] for k in store_fake.objects) == ["A", "B"]  # its photo is gone too
     fake.faces = [face(0, 100)]  # the deleted face is no longer recognised
-    assert client.post("/faces/recognize", files=IMAGE).json()["faces"][0]["user_unique_id"] == "unregistered face"
+    assert client.post("/faces/recognize", files=IMAGE).json()["faces"][0]["userUniqueId"] == "unregistered face"
 
 
 def test_delete_missing_face_is_404(client):

@@ -1,7 +1,7 @@
 # ontime-face-recognition-api
 
 임직원 근태관리용 얼굴 인식 API다. 출입구 태블릿이 보낸 사진에서 얼굴을 찾아, 등록된
-사람이면 `user_unique_id`를, 아니면 `unregistered face`를 좌표와 함께 돌려준다.
+사람이면 `userUniqueId`를, 아니면 `unregistered face`를 좌표와 함께 돌려준다.
 출퇴근 기록은 이 API를 호출하는 쪽이 한다.
 
 - 검출·정렬: OpenCV YuNet (`cv2.FaceDetectorYN`)
@@ -59,9 +59,10 @@ curl -X POST localhost:8000/faces -F user_unique_id=E1001 -F image=@face.jpg
 ```
 
 ```json
-{"id": 12, "user_unique_id": "E1001", "box": {"x": 210, "y": 95, "width": 180, "height": 220}}
+{"id": 12, "userUniqueId": "E1001", "box": {"x": 210, "y": 95, "width": 180, "height": 220}}
 ```
 
+- 요청의 폼 필드 이름은 `user_unique_id`이고, 응답 필드는 모두 camelCase(`userUniqueId`)다.
 - 이미지에 얼굴이 정확히 1개여야 한다.
 - 같은 `user_unique_id`로 여러 장 등록할 수 있다(안경, 조명 차이 대비).
 - 이미 다른 `user_unique_id`로 등록된 얼굴이면 거절한다.
@@ -75,8 +76,8 @@ curl -X POST localhost:8000/faces/recognize -F image=@entrance.jpg
 
 ```json
 {"faces": [
-  {"user_unique_id": "E1001",             "similarity": 0.86, "box": {"x": 210, "y": 95,  "width": 180, "height": 220}},
-  {"user_unique_id": "unregistered face", "similarity": 0.41, "box": {"x": 620, "y": 110, "width": 170, "height": 210}}
+  {"userUniqueId": "E1001",             "similarity": 0.86, "box": {"x": 210, "y": 95,  "width": 180, "height": 220}},
+  {"userUniqueId": "unregistered face", "similarity": 0.41, "box": {"x": 620, "y": 110, "width": 170, "height": 210}}
 ]}
 ```
 
@@ -95,9 +96,9 @@ curl "localhost:8000/faces?page=0&size=20"
 ```json
 {
   "content": [
-    {"id": 12, "user_unique_id": "E1001", "created_at": "2026-12-07T06:10:00Z",
+    {"id": 12, "userUniqueId": "E1001", "createdAt": "2026-12-07T06:10:00Z",
      "box": {"x": 210, "y": 95, "width": 180, "height": 220},
-     "image_url": "http://192.168.0.29:11000/faces/E1001/...?X-Amz-Signature=..."}
+     "imageUrl": "http://192.168.0.29:11000/faces/E1001/...?X-Amz-Signature=..."}
   ],
   "page": {"size": 20, "number": 0, "totalElements": 57, "totalPages": 3}
 }
@@ -107,8 +108,8 @@ curl "localhost:8000/faces?page=0&size=20"
 - 최신 등록 순이다. 범위를 넘는 `page`는 빈 `content`를 돌려준다.
 - `box`는 저장된 사진에서 얼굴의 위치다. EXIF 회전을 적용한 뒤의 좌표라서, 브라우저 `<img>`처럼
   EXIF를 반영해 보여 주는 화면에서는 그대로 맞는다.
-- `image_url`은 1시간 동안 유효한 presigned URL이다. 호출하는 쪽에서 저장소 주소에 접속할 수 있어야 한다.
-- 사진 저장 기능이 생기기 전에 등록된 얼굴은 `box`와 `image_url`이 `null`이다.
+- `imageUrl`은 1시간 동안 유효한 presigned URL이다. 호출하는 쪽에서 저장소 주소에 접속할 수 있어야 한다.
+- 사진 저장 기능이 생기기 전에 등록된 얼굴은 `box`와 `imageUrl`이 `null`이다.
 
 ### 사용자별 조회 `GET /faces?userUniqueId=E1001`
 
