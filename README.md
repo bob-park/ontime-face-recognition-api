@@ -50,6 +50,37 @@ uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 API 문서는 실행 후 `http://localhost:8000/docs`에서 볼 수 있다.
 
+## Docker
+
+`Dockerfile`은 세 단계다: `deps`(의존성 설치) → `models`(모델 내려받기) → `runtime`(실행에 필요한
+것만). 모델이 이미지에 들어가므로 이미지는 약 400MB이고, 빌드할 때 인터넷이 필요하다.
+
+**이 PC에서 실행** (API와 pgvector DB를 함께 띄운다)
+
+```bash
+docker compose up --build
+```
+
+API는 compose 안의 `db` 서비스에 접속한다. 사진 저장소 설정(`S3_*`)은 `.env`에서 읽는다.
+
+**amd64 + arm64 이미지 빌드** (`docker buildx bake`가 `docker-compose.yml`을 읽는다)
+
+```bash
+IMAGE=registry.example.com/ontime-face-recognition-api TAG=1.0.0 docker buildx bake api --push
+```
+
+두 아키텍처 이미지는 로컬 Docker에 함께 담을 수 없어서 `--push`로 레지스트리에 올린다.
+올리지 않고 빌드만 확인하려면 `docker buildx bake api`를 쓴다.
+
+**이미지만 따로 실행**
+
+```bash
+docker run --env-file .env -p 8000:8000 ontime-face-recognition-api
+```
+
+컨테이너 안에서 `localhost`는 컨테이너 자신이다. `DATABASE_URL`이 호스트의 DB를 가리키면
+`host.docker.internal` 같은 주소로 바꿔야 한다.
+
 ## API
 
 ### 등록 `POST /faces`
