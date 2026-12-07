@@ -1,6 +1,11 @@
+from dataclasses import asdict
+
 import numpy as np
 import psycopg
 from pgvector.psycopg import register_vector
+from psycopg.types.json import Jsonb
+
+from app.matching import Box
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS face (
@@ -26,6 +31,9 @@ def init_schema(conn: psycopg.Connection) -> None:
             "A database administrator must run: CREATE EXTENSION vector"
         ) from e
     conn.execute(SCHEMA)
+    # Added after the first release; NULL for faces registered before then.
+    conn.execute("ALTER TABLE face ADD COLUMN IF NOT EXISTS image_key text")
+    conn.execute("ALTER TABLE face ADD COLUMN IF NOT EXISTS box jsonb")
 
 
 def open_connection(database_url: str) -> psycopg.Connection:
@@ -35,10 +43,16 @@ def open_connection(database_url: str) -> psycopg.Connection:
     return conn
 
 
-def insert_face(conn: psycopg.Connection, user_unique_id: str, embedding: np.ndarray) -> int:
+def insert_face(
+    conn: psycopg.Connection,
+    user_unique_id: str,
+    embedding: np.ndarray,
+    image_key: str | None = None,
+    box: Box | None = None,
+) -> int:
     return conn.execute(
-        "INSERT INTO face (user_unique_id, embedding) VALUES (%s, %s) RETURNING id",
-        (user_unique_id, embedding),
+        "INSERT INTO face (user_unique_id, embedding, image_key, box) VALUES (%s, %s, %s, %s) RETURNING id",
+        (user_unique_id, embedding, image_key, Jsonb(asdict(box)) if box else None),
     ).fetchone()[0]
 
 

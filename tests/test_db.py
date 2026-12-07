@@ -1,6 +1,7 @@
 import numpy as np
 
 from app.db import init_schema, insert_face, nearest
+from app.matching import Box
 from helpers import unit
 
 
@@ -40,3 +41,9 @@ def test_multiple_rows_per_user(conn):
 
 def test_init_schema_is_idempotent(conn):
     init_schema(conn)
+
+
+def test_insert_face_records_image_key_and_box(conn):
+    fid = insert_face(conn, "E1", unit(0), "E1/abc.jpg", Box(1, 2, 3, 4))
+    row = conn.execute("SELECT image_key, box FROM face WHERE id = %s", (fid,)).fetchone()
+    assert row == ("E1/abc.jpg", {"x": 1, "y": 2, "width": 3, "height": 4})

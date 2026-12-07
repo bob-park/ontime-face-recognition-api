@@ -1,12 +1,14 @@
 from pathlib import Path
 
+import botocore.exceptions
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.face import DetectedFace, InvalidImage
-from app.main import app, get_conn, get_engine, get_settings
+from app.db import insert_face
+from app.main import app, get_conn, get_engine, get_settings, get_store
 from app.matching import Box
 from helpers import unit
 
@@ -24,6 +26,23 @@ class FakeEngine:
         return self.faces
 
 
+class FakeStore:
+    def __init__(self):
+        self.objects = {}
+        self.fail = None
+
+    def put(self, key, data, content_type):
+        if self.fail:
+            raise self.fail
+        self.objects[key] = (data, content_type)
+
+    def delete(self, key):
+        self.objects.pop(key, None)
+
+    def url(self, key):
+        return f"http://fake-store/{key}"
+
+
 def face(i, x):
     return DetectedFace(Box(x, 10, 50, 60), unit(i))
 
@@ -34,8 +53,14 @@ def fake():
 
 
 @pytest.fixture
-def client(fake, conn):
+def store_fake():
+    return FakeStore()
+
+
+@pytest.fixture
+def client(fake, store_fake, conn):
     app.dependency_overrides[get_engine] = lambda: fake
+    app.dependency_overrides[get_store] = lambda: store_fake
     app.dependency_overrides[get_conn] = lambda: conn
     app.dependency_overrides[get_settings] = lambda: Settings("unused", 0.8, 0.9, Path("models"))
     yield TestClient(app)  # no `with`: skips startup (model loading)
@@ -148,6 +173,7 @@ def test_register_then_search_with_real_model(engine, conn):
     from helpers import image_bytes
 
     app.dependency_overrides[get_engine] = lambda: engine
+    app.dependency_overrides[get_store] = FakeStore
     app.dependency_overrides[get_conn] = lambda: conn
     app.dependency_overrides[get_settings] = lambda: Settings("unused", 0.5, 0.9, Path("models"))
     try:
@@ -160,3 +186,49 @@ def test_register_then_search_with_real_model(engine, conn):
         app.dependency_overrides.clear()
     assert [f["user_unique_id"] for f in same] == ["A"] and same[0]["similarity"] >= 0.5
     assert [f["user_unique_id"] for f in other] == ["unregistered face"] and other[0]["similarity"] < 0.5
+
+
+def test_register_stores_uploaded_image_and_box(client, fake, store_fake, conn):
+    fake.faces = [face(0, 100)]
+    r = client.post("/faces", data={"user_unique_id": "E1"}, files={"image": ("a.jpg", b"\xff\xd8\xffJPEG")})
+    assert r.status_code == 201
+    (key, (data, ctype)), = store_fake.objects.items()
+    assert key.startswith("E1/") and key.endswith(".jpg")
+    assert data == b"\xff\xd8\xffJPEG" and ctype == "image/jpeg"
+    row = conn.execute("SELECT image_key, box FROM face WHERE id = %s", (r.json()["id"],)).fetchone()
+    assert row == (key, {"x": 100, "y": 10, "width": 50, "height": 60})
+
+
+def test_register_keys_are_unique(client, fake, store_fake):
+    fake.faces = [face(0, 100)]
+    register(client, "E1")
+    register(client, "E1")
+    assert len(store_fake.objects) == 2
+
+
+def test_register_storage_down_is_503_and_leaves_no_row(client, fake, store_fake, conn):
+    fake.faces = [face(0, 100)]
+    store_fake.fail = botocore.exceptions.EndpointConnectionError(endpoint_url="http://x")
+    r = register(client, "E1")
+    assert r.status_code == 503 and r.json()["detail"] == "image storage unavailable"
+    assert conn.execute("SELECT count(*) FROM face").fetchone()[0] == 0
+
+
+def test_register_db_failure_removes_uploaded_image(client, fake, store_fake, monkeypatch):
+    fake.faces = [face(0, 100)]
+
+    def boom(*args, **kwargs):
+        raise psycopg.OperationalError("down")
+
+    monkeypatch.setattr("app.main.insert_face", boom)
+    assert register(client, "E1").status_code == 503
+    assert store_fake.objects == {}
+
+
+def test_rejected_registrations_store_nothing(client, fake, store_fake):
+    fake.faces = []
+    assert register(client, "E1").status_code == 422
+    fake.faces = [face(0, 100)]
+    assert register(client, "E1").status_code == 201
+    assert register(client, "E2").status_code == 409
+    assert len(store_fake.objects) == 1
