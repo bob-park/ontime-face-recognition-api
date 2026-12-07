@@ -30,7 +30,7 @@ def init_schema(conn: psycopg.Connection) -> None:
 
 def open_connection(database_url: str) -> psycopg.Connection:
     """Connect and register the vector type. The schema must already exist."""
-    conn = psycopg.connect(database_url)
+    conn = psycopg.connect(database_url, autocommit=True)
     register_vector(conn)
     return conn
 
