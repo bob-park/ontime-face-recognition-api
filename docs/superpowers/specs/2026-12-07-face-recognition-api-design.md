@@ -209,7 +209,7 @@ CREATE TABLE IF NOT EXISTS face (
 
 ## 요구 (사용자)
 
-- 사진은 rustfs에 AWS SDK로 저장한다. endpoint `http://192.168.0.29:11001`, bucket `faces`.
+- 사진은 rustfs에 AWS SDK로 저장한다. endpoint `http://192.168.0.29:11000`, bucket `faces`.
   접근 키는 `.env`에만 둔다.
 - 얼굴 등록 시 사진도 저장한다.
 - 얼굴 전체 조회 REST API를 추가한다. 페이징은 Spring `PagedModel` 형식을 따르고,
@@ -250,7 +250,7 @@ CREATE TABLE IF NOT EXISTS face (
   "content": [
     {"id": 12, "user_unique_id": "E1001", "created_at": "2026-12-07T06:10:00Z",
      "box": {"x": 210, "y": 95, "width": 180, "height": 220},
-     "image_url": "http://192.168.0.29:11001/faces/E1001/...?X-Amz-Signature=..."}
+     "image_url": "http://192.168.0.29:11000/faces/E1001/...?X-Amz-Signature=..."}
   ],
   "page": {"size": 20, "number": 0, "totalElements": 57, "totalPages": 3}
 }

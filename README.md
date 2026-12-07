@@ -97,7 +97,7 @@ curl "localhost:8000/faces?page=0&size=20"
   "content": [
     {"id": 12, "user_unique_id": "E1001", "created_at": "2026-12-07T06:10:00Z",
      "box": {"x": 210, "y": 95, "width": 180, "height": 220},
-     "image_url": "http://192.168.0.29:11001/faces/E1001/...?X-Amz-Signature=..."}
+     "image_url": "http://192.168.0.29:11000/faces/E1001/...?X-Amz-Signature=..."}
   ],
   "page": {"size": 20, "number": 0, "totalElements": 57, "totalPages": 3}
 }
@@ -132,7 +132,7 @@ curl "localhost:8000/faces?page=0&size=20"
 | `MATCH_THRESHOLD` | `0.8` | 유사도가 이 값 이상이면 같은 사람으로 본다 |
 | `DETECT_SCORE_THRESHOLD` | `0.9` | 얼굴 검출 신뢰도 하한 |
 | `MODEL_DIR` | `models` | 모델 파일 위치 |
-| `S3_ENDPOINT` | 없음 (필수) | 사진 저장소 주소 (예: `http://192.168.0.29:11001`) |
+| `S3_ENDPOINT` | 없음 (필수) | 사진 저장소 주소 (예: `http://192.168.0.29:11000`) |
 | `S3_BUCKET` | `faces` | 버킷. 미리 만들어 두어야 한다 |
 | `S3_ACCESS_KEY` | 없음 (필수) | 접근 키 |
 | `S3_SECRET_KEY` | 없음 (필수) | 비밀 키 |
