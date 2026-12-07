@@ -31,11 +31,15 @@ docker run -d --name ontime-face-db -p 5432:5432 \
   -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=faces pgvector/pgvector:pg17
 ```
 
-다른 DB를 쓰려면 `DATABASE_URL`을 지정한다. `vector` 확장을 쓸 수 있는 Postgres여야 한다.
+설정은 `.env` 파일에 둔다. `mise`가 이 폴더에서 실행하는 명령에 자동으로 넣어 준다
+(`mise.toml`의 `[env]`). `.env`는 커밋되지 않는다.
 
 ```bash
-DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DBNAME uv run uvicorn app.main:app
+cp .env.example .env      # DATABASE_URL 등을 채운다
 ```
+
+`vector` 확장을 쓸 수 있는 Postgres여야 한다. `mise`를 쓰지 않는 환경에서는
+`uv run --env-file .env uvicorn app.main:app`처럼 실행하거나 실제 환경 변수로 넣는다.
 
 태블릿 등 다른 기기에서 접속하려면 `--host 0.0.0.0`을 붙인다(기본은 이 PC에서만 접속 가능).
 
