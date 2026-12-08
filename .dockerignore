@@ -1,0 +1,6 @@
+*
+!app/
+!scripts/download_models.py
+!pyproject.toml
+!uv.lock
+**/__pycache__/
