@@ -15,6 +15,8 @@ class Settings:
     s3_bucket: str = "faces"
     s3_access_key: str = ""
     s3_secret_key: str = ""
+    oauth2_issuer_uri: str = ""
+    oauth2_audience: str = ""
 
 
 def load_settings() -> Settings:
@@ -28,4 +30,6 @@ def load_settings() -> Settings:
         s3_bucket=env("S3_BUCKET", "faces"),
         s3_access_key=env("S3_ACCESS_KEY", ""),
         s3_secret_key=env("S3_SECRET_KEY", ""),
+        oauth2_issuer_uri=env("OAUTH2_ISSUER_URI", ""),
+        oauth2_audience=env("OAUTH2_AUDIENCE", ""),
     )

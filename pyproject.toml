@@ -1,6 +1,6 @@
 [project]
 name = "ontime-face-recognition-api"
-version = "0.1.0"
+version = "0.2.0"
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "boto3>=1.44.19",
@@ -10,6 +10,7 @@ dependencies = [
     "opencv-python-headless>=5.1.0.95",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.9",
+    "pyjwt[crypto]>=2.15.1",
     "python-multipart>=0.0.34",
     "uvicorn>=0.55.0",
 ]

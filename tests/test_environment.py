@@ -42,3 +42,14 @@ def test_s3_settings_from_env(monkeypatch):
     monkeypatch.delenv("S3_BUCKET", raising=False)
     s = load_settings()
     assert s.s3_endpoint == "http://s3:9000" and s.s3_bucket == "faces"
+
+
+def test_oauth2_settings_from_env(monkeypatch):
+    monkeypatch.delenv("OAUTH2_ISSUER_URI", raising=False)
+    monkeypatch.delenv("OAUTH2_AUDIENCE", raising=False)
+    s = load_settings()
+    assert s.oauth2_issuer_uri == "" and s.oauth2_audience == ""
+    monkeypatch.setenv("OAUTH2_ISSUER_URI", "https://auth.example.com")
+    monkeypatch.setenv("OAUTH2_AUDIENCE", "face-api")
+    s = load_settings()
+    assert (s.oauth2_issuer_uri, s.oauth2_audience) == ("https://auth.example.com", "face-api")

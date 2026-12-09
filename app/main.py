@@ -6,6 +6,9 @@ import botocore.exceptions
 import psycopg
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Path, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.auth import AuthNotConfigured, AuthServerUnavailable, InvalidToken, TokenVerifier, discover
 
 from app.config import MAX_UPLOAD_BYTES, Settings, load_settings
 from app.db import (
@@ -30,13 +33,14 @@ logger = logging.getLogger("uvicorn.error")
 async def lifespan(app: FastAPI):
     settings = load_settings()
     try:
+        app.state.verifier = discover(settings.oauth2_issuer_uri, settings.oauth2_audience)
         app.state.engine = FaceEngine(settings.model_dir, settings.detect_score_threshold)
         app.state.store = ImageStore(
             settings.s3_endpoint, settings.s3_bucket, settings.s3_access_key, settings.s3_secret_key
         )
         with psycopg.connect(settings.database_url) as conn:  # commits on exit
             init_schema(conn)
-    except (FileNotFoundError, VectorExtensionMissing, StorageNotConfigured) as e:
+    except (AuthNotConfigured, FileNotFoundError, VectorExtensionMissing, StorageNotConfigured) as e:
         logger.error("cannot start: %s", e)
         raise
     app.state.settings = settings
@@ -56,6 +60,30 @@ def get_engine(request: Request) -> FaceEngine:
 
 def get_store(request: Request) -> ImageStore:
     return request.app.state.store
+
+
+def get_verifier(request: Request) -> TokenVerifier:
+    return request.app.state.verifier
+
+
+def require_token(
+    credentials: HTTPAuthorizationCredentials | None = Depends(HTTPBearer(auto_error=False)),
+    verifier: TokenVerifier = Depends(get_verifier),
+) -> dict:
+    """The claims of a valid access token, or 401."""
+    try:
+        if credentials is None:
+            raise InvalidToken("no bearer token")
+        return verifier.verify(credentials.credentials)
+    except InvalidToken:
+        # The reason is deliberately not revealed to the caller.
+        raise HTTPException(401, "invalid or missing access token", headers={"WWW-Authenticate": "Bearer"})
+    except AuthServerUnavailable as e:
+        logger.error("authentication server error: %s", e)
+        raise HTTPException(503, "authentication server unavailable")
+
+
+authenticated = [Depends(require_token)]
 
 
 def get_conn(settings: Settings = Depends(get_settings)):
@@ -93,7 +121,7 @@ def find_faces(data: bytes, engine: FaceEngine):
         raise HTTPException(400, str(e))
 
 
-@app.post("/faces", status_code=201)
+@app.post("/faces", status_code=201, dependencies=authenticated)
 def register_face(
     user_unique_id: str = Form(),
     image: UploadFile = File(),
@@ -126,7 +154,7 @@ def register_face(
     return {"id": face_id, "userUniqueId": user_unique_id, "box": face.box}
 
 
-@app.get("/faces")
+@app.get("/faces", dependencies=authenticated)
 def get_faces(
     user_unique_id: str | None = Query(None, alias="userUniqueId"),
     page: int = Query(0, ge=0, le=1_000_000),
@@ -155,7 +183,7 @@ def get_faces(
     }
 
 
-@app.delete("/faces/{face_id}", status_code=204)
+@app.delete("/faces/{face_id}", status_code=204, dependencies=authenticated)
 def delete_one_face(
     face_id: int = Path(ge=1, le=2**63 - 1),
     store: ImageStore = Depends(get_store),
@@ -173,7 +201,7 @@ def delete_one_face(
     return Response(status_code=204)
 
 
-@app.post("/faces/recognize")
+@app.post("/faces/recognize", dependencies=authenticated)
 def recognize_faces(
     image: UploadFile = File(),
     engine: FaceEngine = Depends(get_engine),
