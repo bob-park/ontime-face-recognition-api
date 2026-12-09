@@ -34,6 +34,15 @@ class TokenVerifier:
     def verify(self, token: str) -> dict:
         try:
             key = self.jwks_client.get_signing_key_from_jwt(token).key
+        except jwt.InvalidTokenError as e:  # the token itself cannot be read
+            raise InvalidToken(str(e)) from e
+        except (jwt.PyJWTError, OSError, ValueError) as e:
+            # PyJWT has no separate error for an unknown kid, so its message is matched.
+            # Anything else here (no answer, not JSON, no usable keys) is the server's fault.
+            if not isinstance(e, jwt.PyJWKClientConnectionError) and "Unable to find a signing key" in str(e):
+                raise InvalidToken(str(e)) from e
+            raise AuthServerUnavailable(str(e)) from e
+        try:
             return jwt.decode(
                 token,
                 key,
@@ -42,8 +51,6 @@ class TokenVerifier:
                 audience=self.audience or None,
                 options={"require": ["exp", "iss"], "verify_aud": bool(self.audience)},
             )
-        except jwt.PyJWKClientConnectionError as e:
-            raise AuthServerUnavailable(str(e)) from e
         except jwt.PyJWTError as e:
             raise InvalidToken(str(e)) from e
 
@@ -66,4 +73,4 @@ def discover(issuer: str, audience: str) -> TokenVerifier:
     if not _is_http(jwks_uri):
         raise AuthNotConfigured(f"{url} has no usable jwks_uri")
     # The document's own spelling: tokens carry `iss` exactly as the server writes it.
-    return TokenVerifier(document_issuer, audience, jwt.PyJWKClient(jwks_uri))
+    return TokenVerifier(document_issuer, audience, jwt.PyJWKClient(jwks_uri, timeout=5))

@@ -128,3 +128,54 @@ def test_discover_reads_the_well_known_document(monkeypatch):
     v = discover(ISSUER + "/", "face-api")  # a trailing slash in .env is tolerated
     assert seen == [ISSUER + "/.well-known/openid-configuration"]
     assert isinstance(v, TokenVerifier)
+
+
+def real_client_verifier(monkeypatch, fetch):
+    """A verifier on the real PyJWKClient, with only its HTTP fetch replaced."""
+    client = jwt.PyJWKClient(ISSUER + "/jwks")
+    monkeypatch.setattr(client, "fetch_data", fetch)
+    return TokenVerifier(ISSUER, "", client)
+
+
+def jwks(kid="k1"):
+    return {"keys": [jwt.algorithms.RSAAlgorithm.to_jwk(PRIVATE_KEY.public_key(), as_dict=True) | {"kid": kid}]}
+
+
+def token_with_kid(kid="k1"):
+    return jwt.encode({"iss": ISSUER, "exp": int(time.time()) + 300}, PRIVATE_KEY, "RS256", headers={"kid": kid})
+
+
+def test_real_jwks_client_accepts_a_known_kid_and_rejects_an_unknown_one(monkeypatch):
+    v = real_client_verifier(monkeypatch, jwks)
+    assert v.verify(token_with_kid())["iss"] == ISSUER
+    with pytest.raises(InvalidToken):
+        v.verify(token_with_kid("other"))
+
+
+def raising(error):
+    def fetch():
+        raise error
+
+    return fetch
+
+
+@pytest.mark.parametrize(
+    "fetch",
+    [
+        raising(json.JSONDecodeError("not json", "<html>", 0)),  # proxy error page
+        raising(ConnectionResetError("reset")),
+        raising(jwt.PyJWKClientConnectionError("down")),
+        lambda: {"keys": []},
+        lambda: {},
+        lambda: [],
+    ],
+)
+def test_broken_jwks_response_is_server_unavailable_not_a_bad_token(monkeypatch, fetch):
+    with pytest.raises(AuthServerUnavailable):
+        real_client_verifier(monkeypatch, fetch).verify(token_with_kid())
+
+
+def test_jwks_fetch_does_not_wait_30_seconds(monkeypatch):
+    document = json.dumps({"issuer": ISSUER, "jwks_uri": ISSUER + "/jwks"}).encode()
+    monkeypatch.setattr("app.auth._fetch", lambda url: document)
+    assert discover(ISSUER, "").jwks_client.timeout == 5
