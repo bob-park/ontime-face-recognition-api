@@ -11,8 +11,7 @@
 
 **하지 않는 것**
 
-- 인증이 없다. 내부망에서만 쓴다. **조회 API는 전 임직원의 얼굴 사진 URL과 ID를 돌려주고, 삭제 API는
-  누구나 호출할 수 있으므로, 운영 전에 인증을 붙이거나 관리자 망으로 제한해야 한다.**
+- 권한(scope, role)을 구분하지 않는다. 유효한 access token이면 등록, 조회, 삭제, 찾기를 모두 호출할 수 있다.
 - 사진 도용(휴대폰 화면 속 얼굴을 비추는 경우)을 막지 않는다.
 
 ## 실행
@@ -77,6 +76,20 @@ docker run --env-file .env -p 8000:8000 ghcr.io/bob-park/ontime-face-recognition
 
 컨테이너 안에서 `localhost`는 컨테이너 자신이다. `DATABASE_URL`이 호스트의 DB를 가리키면
 `host.docker.internal` 같은 주소로 바꿔야 한다.
+
+## 인증
+
+OAuth 2.0 Resource Server다. `GET /health`를 뺀 모든 요청에 인증 서버가 발급한 JWT access token이 필요하다.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" localhost:8000/faces
+```
+
+- 서명(RS256), 만료(`exp`), 발급자(`iss`)를 검증한다. `OAUTH2_AUDIENCE`를 설정하면 `aud`도 검증한다.
+- 시작할 때 `{OAUTH2_ISSUER_URI}/.well-known/openid-configuration`을 읽어 공개키(JWKS) 주소를 찾는다.
+  `OAUTH2_ISSUER_URI`가 비었거나 이 문서를 읽을 수 없으면 서버가 뜨지 않는다.
+- 토큰이 없거나 유효하지 않으면 `401`(`WWW-Authenticate: Bearer`), 인증 서버에서 키를 받지 못하면 `503`이다.
+- 아래 API 예시는 `Authorization` 헤더를 생략했다.
 
 ## API
 
@@ -166,11 +179,12 @@ curl -X DELETE localhost:8000/faces/12
 | 코드 | 뜻 |
 |---|---|
 | `400` | 이미지를 읽을 수 없다 (JPEG, PNG만 지원. HEIC 불가) |
+| `401` | access token이 없거나 유효하지 않다 (`/health` 제외) |
 | `404` | 삭제: 해당 얼굴이 없다 |
 | `409` | 등록: 이미 다른 `user_unique_id`로 등록된 얼굴이다 |
 | `413` | 이미지가 10MB를 넘는다 |
 | `422` | 등록: 얼굴이 1개가 아니다 / `user_unique_id`가 비었거나 255자를 넘는다 / 필드 누락 |
-| `503` | DB 또는 사진 저장소에 연결할 수 없다 |
+| `503` | DB, 사진 저장소 또는 인증 서버에 연결할 수 없다 |
 
 ## 설정 (환경 변수)
 
@@ -184,6 +198,8 @@ curl -X DELETE localhost:8000/faces/12
 | `S3_BUCKET` | `faces` | 버킷. 미리 만들어 두어야 한다 |
 | `S3_ACCESS_KEY` | 없음 (필수) | 접근 키 |
 | `S3_SECRET_KEY` | 없음 (필수) | 비밀 키 |
+| `OAUTH2_ISSUER_URI` | 없음 (필수) | OAuth 2.0 인증 서버의 issuer 주소 (예: `https://auth.example.com`) |
+| `OAUTH2_AUDIENCE` | 없음 | 토큰의 `aud`에 있어야 하는 값. 비우면 `aud`를 검사하지 않는다 |
 
 ## 임계값 조정 (꼭 읽을 것)
 

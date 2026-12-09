@@ -1,18 +1,29 @@
+import time
 from pathlib import Path
 
 import botocore.exceptions
+import jwt
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from app.auth import TokenVerifier
 from app.config import Settings
 from app.face import DetectedFace, InvalidImage
 from app.db import insert_face
-from app.main import app, get_conn, get_engine, get_settings, get_store
+from app.main import app, get_conn, get_engine, get_settings, get_store, get_verifier
 from app.matching import Box
-from helpers import unit
+from helpers import ISSUER, FakeJwks, make_token, unit
 
 IMAGE = {"image": ("a.jpg", b"x")}
+
+
+def fake_verifier():
+    return TokenVerifier(ISSUER, "", FakeJwks())
+
+
+def authorized_client():
+    return TestClient(app, headers={"Authorization": f"Bearer {make_token()}"})
 
 
 class FakeEngine:
@@ -66,7 +77,8 @@ def client(fake, store_fake, conn):
     app.dependency_overrides[get_store] = lambda: store_fake
     app.dependency_overrides[get_conn] = lambda: conn
     app.dependency_overrides[get_settings] = lambda: Settings("unused", 0.8, 0.9, Path("models"))
-    yield TestClient(app)  # no `with`: skips startup (model loading)
+    app.dependency_overrides[get_verifier] = fake_verifier
+    yield authorized_client()  # no `with`: skips startup (model loading)
     app.dependency_overrides.clear()
 
 
@@ -179,8 +191,9 @@ def test_register_then_search_with_real_model(engine, conn):
     app.dependency_overrides[get_store] = FakeStore
     app.dependency_overrides[get_conn] = lambda: conn
     app.dependency_overrides[get_settings] = lambda: Settings("unused", 0.5, 0.9, Path("models"))
+    app.dependency_overrides[get_verifier] = fake_verifier
     try:
-        client = TestClient(app)
+        client = authorized_client()
         post = lambda path, name, **kw: client.post(path, files={"image": (name, image_bytes(name))}, **kw)
         assert post("/faces", "person_a_1.jpg", data={"user_unique_id": "A"}).status_code == 201
         same = post("/faces/recognize", "person_a_2.jpg").json()["faces"]
@@ -354,3 +367,51 @@ def test_delete_keeps_the_face_when_storage_is_down(client, fake, store_fake):
     store_fake.fail_delete = None
     assert client.delete(f"/faces/{fid}").status_code == 204
     assert store_fake.objects == {}
+
+
+PROTECTED = [
+    ("post", "/faces"),
+    ("get", "/faces"),
+    ("delete", "/faces/1"),
+    ("post", "/faces/recognize"),
+]
+
+
+@pytest.mark.parametrize("method,path", PROTECTED)
+@pytest.mark.parametrize(
+    "header",
+    [None, "Basic dXNlcjpwYXNz", "Bearer", "Bearer ", "Bearer not-a-jwt", "bearer a.b.c"],
+)
+def test_protected_routes_reject_missing_or_bad_token(client, method, path, header):
+    headers = {"Authorization": header} if header else {}
+    client.headers.pop("Authorization")
+    r = client.request(method, path, headers=headers)
+    assert r.status_code == 401
+    assert r.headers["WWW-Authenticate"] == "Bearer"
+    assert r.json() == {"detail": "invalid or missing access token"}
+
+
+@pytest.mark.parametrize("method,path", PROTECTED)
+def test_protected_routes_reject_expired_token(client, method, path):
+    expired = make_token(exp=int(time.time()) - 10)
+    r = client.request(method, path, headers={"Authorization": f"Bearer {expired}"})
+    assert r.status_code == 401
+
+
+def test_auth_is_checked_before_the_body(client):
+    client.headers.pop("Authorization")
+    assert client.post("/faces").status_code == 401  # not 422 for the missing form
+
+
+def test_health_needs_no_token(client):
+    client.headers.pop("Authorization")
+    assert client.get("/health").status_code == 200
+
+
+def test_auth_server_down_is_503(client):
+    app.dependency_overrides[get_verifier] = lambda: TokenVerifier(
+        ISSUER, "", FakeJwks(error=jwt.PyJWKClientConnectionError("down"))
+    )
+    r = client.get("/faces")
+    assert r.status_code == 503
+    assert r.json() == {"detail": "authentication server unavailable"}

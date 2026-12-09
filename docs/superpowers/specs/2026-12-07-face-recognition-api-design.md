@@ -303,3 +303,10 @@ CREATE TABLE IF NOT EXISTS face (
 이름으로 적혀 있다. 나머지 필드(`id`, `box`, `similarity`, `faces`, `content`, `page`,
 `detail`, `status`)는 원래 한 단어이거나 camelCase라 그대로다. 요청의 폼 필드
 `user_unique_id`는 바꾸지 않았다(요청은 응답만이었다).
+
+---
+
+# 수정 3: 인증 추가 (2026-12-09)
+
+사용자 요청. 위의 "인증 없음"을 뒤집는다. `GET /health`를 뺀 모든 엔드포인트가 OAuth 2.0 Bearer JWT를
+요구한다. 설계는 `2026-12-09-oauth2-resource-server-design.md`에 있다.
