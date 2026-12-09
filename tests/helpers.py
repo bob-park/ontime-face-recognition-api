@@ -68,3 +68,36 @@ def png_claiming_size(width: int, height: int) -> bytes:
 
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(b"\x00")) + chunk(b"IEND", b"")
+
+
+ISSUER = "https://auth.test"
+def _generate_key():
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+PRIVATE_KEY = _generate_key()  # one RSA key for every test token
+
+
+class FakeJwks:
+    """Stands in for jwt.PyJWKClient: hands back one key, or raises."""
+
+    def __init__(self, key=None, error=None):
+        self.key = key or PRIVATE_KEY.public_key()
+        self.error = error
+
+    def get_signing_key_from_jwt(self, token):
+        if self.error:
+            raise self.error
+        return self
+
+
+def make_token(key=PRIVATE_KEY, algorithm="RS256", **claims) -> str:
+    """A signed access token; pass a claim as None to leave it out."""
+    import time
+
+    import jwt
+
+    payload = {"iss": ISSUER, "exp": int(time.time()) + 300, "sub": "tester"} | claims
+    return jwt.encode({k: v for k, v in payload.items() if v is not None}, key, algorithm=algorithm)
